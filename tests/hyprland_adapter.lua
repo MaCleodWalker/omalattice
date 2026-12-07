@@ -9,6 +9,7 @@ local dispatch_context = nil
 local cursor = nil
 local timer_callback = nil
 local timer_enabled = nil
+local active_tiled_layout = "lua:omalattice"
 local overview_status = nil
 local overview_progress = nil
 local original_getenv = os.getenv
@@ -61,12 +62,20 @@ _G.hl = {
     get_active_window = function()
         return { workspace = { id = 9 } }
     end,
+    get_active_workspace = function()
+        return { id = 9, tiled_layout = active_tiled_layout }
+    end,
     get_cursor_pos = function() return cursor end,
     timer = function(callback)
         timer_callback = callback
         return { set_enabled = function(_, value) timer_enabled = value end }
     end,
     dispatch = function(dispatcher)
+        -- Hyprland hands layout messages to the focused workspace's layout,
+        -- and dwindle raises on one it does not know.
+        if dispatcher.kind == "layout" and active_tiled_layout ~= "lua:omalattice" then
+            error("Unknown " .. active_tiled_layout .. " layoutmsg: " .. dispatcher.message)
+        end
         table.insert(dispatched, dispatcher)
         if dispatcher.kind == "layout" and dispatch_context then
             registered.provider.layout_msg(dispatch_context, dispatcher.message)
@@ -389,6 +398,15 @@ cursor = { x = 1099, y = 600 }
 timer_callback()
 assert(dispatched[#dispatched].message == "refresh", "an edge pointer did not refresh the overview")
 assert(tile("0xauto1") < first_tile, "the overview did not pan toward the pointer")
+
+-- Once focus is on a dwindle workspace, a timer or gesture left running must
+-- not send "refresh" there: dwindle reports it as a runtime error every tick.
+active_tiled_layout = "dwindle"
+dispatch_count = #dispatched
+cursor = { x = 1099, y = 600 }
+timer_callback()
+assert(#dispatched == dispatch_count, "refresh was sent to a non-Omalattice workspace")
+active_tiled_layout = "lua:omalattice"
 
 cursor = { x = 500, y = 600 }
 for _ = 1, 400 do

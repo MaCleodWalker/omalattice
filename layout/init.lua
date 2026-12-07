@@ -136,6 +136,16 @@ local function safe_field(value, field)
     if ok then return result end
 end
 
+-- Layout messages go to the focused workspace's layout. A gesture, timer or
+-- callback can outlive the Omalattice workspace it started on (layout toggled,
+-- focus moved to a dwindle workspace or another monitor), and dwindle rejects
+-- "refresh" with a runtime error on every event. Only refresh our own layout.
+local function refresh()
+    local ok, workspace = pcall(hl.get_active_workspace)
+    if not ok or safe_field(workspace, "tiled_layout") ~= "lua:omalattice" then return end
+    pcall(hl.dispatch, hl.dsp.layout("refresh"))
+end
+
 local function target_id(target, index)
     local window = safe_field(target, "window")
     local stable_id = safe_field(window, "stable_id")
@@ -222,7 +232,7 @@ local function autoscroll_tick()
 
     local seconds = AUTOSCROLL_MS / 1000
     if core.scroll_overview_by(state, vx * seconds, vy * seconds, area, config) then
-        hl.dispatch(hl.dsp.layout("refresh"))
+        refresh()
     end
 end
 
@@ -587,7 +597,7 @@ local function drag_update(delta, time_ms)
 
     local offset = drag_offset(g, g.windows)
     g.state.drag = { x = g.axis == "x" and offset or 0, y = g.axis == "y" and offset or 0 }
-    hl.dispatch(hl.dsp.layout("refresh"))
+    refresh()
 end
 
 -- Index of the window the drag settles on: 0 stays, n is the nth window along.
@@ -620,7 +630,7 @@ local function drag_end(cancelled)
         core.follow(state)
         focus_descriptor(state.descriptors and state.descriptors[target])
     end
-    hl.dispatch(hl.dsp.layout("refresh"))
+    refresh()
 end
 
 local function pan_begin()
@@ -658,7 +668,7 @@ local function pan_update(dx, dy)
     else
         g.state.drag = { x = -g.x, y = -g.y }
     end
-    hl.dispatch(hl.dsp.layout("refresh"))
+    refresh()
 end
 
 local function pan_end(cancelled, quick_direction)
@@ -705,7 +715,7 @@ local function pan_end(cancelled, quick_direction)
             focus_descriptor(g.state.descriptors and g.state.descriptors[target])
         end
     end
-    hl.dispatch(hl.dsp.layout("refresh"))
+    refresh()
 end
 
 -- `direction` is "up" or "down", from the start of the swipe.
